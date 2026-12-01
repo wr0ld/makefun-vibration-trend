@@ -207,7 +207,7 @@ def classify(times, values):
         med = base_med[j]
         if med <= 0:
             return 0.15
-        return clamp(1.2 * base_iqr[j] / med, 0.12, 0.40)
+        return clamp(1.0 * base_iqr[j] / med, 0.12, 0.35)
 
     def counts_ok(onset_time):
         """Confirmed-change counting rules against the active series."""
@@ -225,7 +225,7 @@ def classify(times, values):
         """Walk back from the crossing index j while the smoothed series
         is still outside the baseline's noise band; the departure begins
         where it last was inside that band."""
-        level = base * (1.0 + 0.5 * th)
+        level = base * (1.0 + 0.35 * th)
         i = j
         while i > 0 and s[i - 1] > level and j - i < 60:
             i -= 1
@@ -240,7 +240,8 @@ def classify(times, values):
                 r += 1
                 lo = min(lo, s[r])
                 hi = max(hi, s[r])
-            if r - i + 1 >= 3 and r + 1 < len(s) and s[r + 1] >= hi * 1.05:
+            if (r - i + 1 >= 3 and ts[r] - ts[i] >= 3.0
+                    and r + 1 < len(s) and s[r + 1] >= hi * 1.05):
                 i = r + 1
             else:
                 break
@@ -333,7 +334,7 @@ def classify(times, values):
     if len(bulk) >= 4:
         sb = sorted(bulk)
         iqr_c = sb[(3 * len(sb)) // 4] - sb[len(sb) // 4]
-    th_c = clamp(1.2 * iqr_c / med_c, 0.12, 0.40)
+    th_c = clamp(1.0 * iqr_c / med_c, 0.12, 0.35)
     lim_c = base_c * (1.0 + th_c)
     tail_count = 0
     while tail_count < k and vs[k - 1 - tail_count] > lim_c:
