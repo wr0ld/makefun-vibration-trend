@@ -57,12 +57,16 @@ def sliding_median(vals, width):
     return out
 
 
-def trailing_stats(vals, width):
-    """For each i: (median, iqr) of vals[max(0, i-width) .. i-1]."""
+def trailing_stats(vals, times, days, min_count, max_count):
+    """For each i: (median, iqr) of the vals before i inside a trailing
+    time window of ``days`` days (at least ``min_count`` readings when
+    available, at most ``max_count``).  A time-based window keeps the
+    baseline from chasing a gradual rise when sampling is dense."""
     n = len(vals)
     med = [0.0] * n
     iqr = [0.0] * n
     window = []
+    left = 0
     for i in range(n):
         if window:
             m = len(window)
@@ -72,8 +76,17 @@ def trailing_stats(vals, width):
             med[i] = vals[i]
             iqr[i] = 0.0
         insort(window, vals[i])
-        if len(window) > width:
-            del window[bisect_left(window, vals[i - width])]
+        # Drop readings that fall out of the time window, but keep at
+        # least min_count of the most recent ones.
+        while left < i:
+            too_old = times[left] < times[i] - days
+            too_many = (i - left + 1) > max_count
+            keep_min = (i - left + 1) <= min_count
+            if (too_old or too_many) and not keep_min:
+                del window[bisect_left(window, vals[left])]
+                left += 1
+            else:
+                break
     return med, iqr
 
 
@@ -188,7 +201,7 @@ def classify(times, values):
         return "no_change", None
 
     s = sliding_median(vs, 5)
-    base_med, base_iqr = trailing_stats(s, 24)
+    base_med, base_iqr = trailing_stats(s, ts, 40.0, 12, 600)
 
     def theta_at(j):
         med = base_med[j]
