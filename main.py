@@ -216,6 +216,21 @@ def classify(times, values):
         i = j
         while i > 0 and s[i - 1] > level and j - i < 60:
             i -= 1
+        # Shelf trim: a flat shelf of slightly elevated readings just
+        # before the real jump is pre-onset drift, not the departure.
+        # If a run of >=3 nearly equal smoothed values starting at i is
+        # followed by a clear jump, the departure starts at the jump.
+        while i + 3 < len(s):
+            r = i
+            lo = hi = s[i]
+            while r + 1 < len(s) and abs(s[r + 1] - s[i]) <= 0.04 * s[i]:
+                r += 1
+                lo = min(lo, s[r])
+                hi = max(hi, s[r])
+            if r - i + 1 >= 3 and r + 1 < len(s) and s[r + 1] >= hi * 1.08:
+                i = r + 1
+            else:
+                break
         onset_time = ts[i] if i == 0 else 0.5 * (ts[i - 1] + ts[i])
         return i, onset_time
 
