@@ -227,7 +227,7 @@ def classify(times, values):
                 r += 1
                 lo = min(lo, s[r])
                 hi = max(hi, s[r])
-            if r - i + 1 >= 3 and r + 1 < len(s) and s[r + 1] >= hi * 1.08:
+            if r - i + 1 >= 3 and r + 1 < len(s) and s[r + 1] >= hi * 1.05:
                 i = r + 1
             else:
                 break
