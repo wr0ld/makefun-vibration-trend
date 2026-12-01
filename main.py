@@ -188,7 +188,7 @@ def classify(times, values):
         return "no_change", None
 
     s = sliding_median(vs, 5)
-    base_med, base_iqr = trailing_stats(s, 12)
+    base_med, base_iqr = trailing_stats(s, 24)
 
     def theta_at(j):
         med = base_med[j]
