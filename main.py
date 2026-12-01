@@ -208,10 +208,11 @@ def classify(times, values):
             return False
         return True
 
-    def refine_onset(j, base):
+    def refine_onset(j, base, th):
         """Walk back from the crossing index j while the smoothed series
-        is still well on its way up from the baseline."""
-        level = base + 0.25 * (s[j] - base)
+        is still outside the baseline's noise band; the departure begins
+        where it last was inside that band."""
+        level = base * (1.0 + 0.5 * th)
         i = j
         while i > 0 and s[i - 1] > level and j - i < 60:
             i -= 1
@@ -247,7 +248,7 @@ def classify(times, values):
             if end < k and s[j] >= 0.95 * run_peak and run_span < 6.0:
                 j = end + 1
                 continue
-            oi, ot = refine_onset(j, base)
+            oi, ot = refine_onset(j, base, th)
             if end >= k:
                 # Persists to the end: step or rise.
                 if counts_ok(ot):
