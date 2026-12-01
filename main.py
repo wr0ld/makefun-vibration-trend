@@ -232,10 +232,14 @@ def classify(times, values):
         i = j
         while i > 0 and s[i - 1] > level and j - i < 60:
             # Stop at a flat shelf: three nearly equal smoothed values
-            # just ahead are a pre-onset drift shelf, not the climb.
+            # just ahead, with the current value jumping clear of them,
+            # are a pre-onset drift shelf, not the climb.  (A flat trio
+            # the walk is merely passing through -- the smoothed start
+            # of a gradual rise -- does not stop it.)
             if i >= 3:
                 trio = s[i - 3: i]
-                if max(trio) - min(trio) <= 0.02 * s[i - 1]:
+                if (max(trio) - min(trio) <= 0.02 * s[i - 1]
+                        and s[i] >= max(trio) * 1.05):
                     break
             i -= 1
         onset_time = ts[i] if i == 0 else 0.5 * (ts[i - 1] + ts[i])
