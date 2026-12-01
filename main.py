@@ -85,7 +85,7 @@ def clamp(x, lo, hi):
 # floor / active separation
 # --------------------------------------------------------------------------
 
-def floor_threshold(values):
+def floor_threshold(times, values):
     """Return a threshold T such that values <= T are inactive floor
     readings, or None when no convincing floor level exists.
 
@@ -98,26 +98,28 @@ def floor_threshold(values):
     n = len(values)
     if n < 4:
         return None
-    order = sorted(range(n), key=lambda i: values[i])
-    sv = [values[i] for i in order]
+    sv = sorted(values)
     best = None
+    best_ratio = 0.0
     for k in range(1, n):
         if sv[k] <= 0 or sv[k - 1] <= 0:
             continue
         ratio = sv[k] / sv[k - 1]
-        if ratio < 1.45:
+        # Among convincing splits the largest gap wins: a floor
+        # cluster's own internal gaps are much smaller than the gap
+        # separating it from the active body.  A later candidate must
+        # beat the current best clearly, so near-ties keep the lower
+        # threshold.
+        if ratio < 1.45 or ratio <= best_ratio * 1.2:
             continue
         lower = sv[:k]
         upper = sv[k:]
         if len(lower) < 2 or len(lower) > 0.6 * n:
             continue
-        med_lo = median(lower)
-        med_hi = median(upper)
-        if med_lo > 0.30 * med_hi:
+        if median(lower) > 0.30 * median(upper):
             continue
-        # Candidate: keep the lowest convincing split.
         best = sv[k - 1]
-        break
+        best_ratio = ratio
     if best is None:
         return None
     low_idx = [i for i in range(n) if values[i] <= best]
@@ -128,18 +130,17 @@ def floor_threshold(values):
     if low_idx and high_idx:
         med_lo = median([values[i] for i in low_idx])
         med_hi = median([values[i] for i in high_idx])
-        contiguous_end = (
-            all(i < len(low_idx) for i in low_idx) is False
-        )
         is_prefix = low_idx == list(range(len(low_idx)))
         is_suffix = low_idx == list(range(n - len(low_idx), n))
         if is_prefix or is_suffix:
-            span_lo = max(1e-9, low_idx[-1] - low_idx[0] + 1)
+            lo_t = [times[i] for i in low_idx]
+            hi_t = [times[i] for i in high_idx]
+            span_lo = max(1e-9, lo_t[-1] - lo_t[0])
+            span_hi = max(1e-9, hi_t[-1] - hi_t[0])
             dens_lo = len(low_idx) / span_lo
-            dens_hi = len(high_idx) / max(1e-9, n - len(low_idx))
+            dens_hi = len(high_idx) / span_hi
             if dens_lo >= 0.5 * dens_hi and med_lo > 0.05 * med_hi:
                 return None
-        del contiguous_end
     return best
 
 
@@ -154,7 +155,7 @@ def classify(times, values):
         return "insufficient_data", None
 
     # --- active series (floor readings excluded) -------------------------
-    thr = floor_threshold(values)
+    thr = floor_threshold(times, values)
     if thr is None:
         active = list(range(n))
     else:
@@ -224,12 +225,16 @@ def classify(times, values):
         th = theta_at(j)
         lim = base * (1.0 + th)
         if s[j] > lim and s[j + 1] > lim and s[j + 2] > lim:
-            # Find where this elevated run ends (two smoothed readings
-            # back near the baseline).
+            # Find where this elevated run ends: two smoothed readings
+            # back down at least halfway from the run's peak (so far)
+            # toward the baseline.
             end = k
             low_run = 0
+            peak_so_far = max(s[j], s[j + 1], s[j + 2])
             for r in range(j + 3, k):
-                if s[r] <= base * (1.0 + 0.5 * th):
+                if s[r] > peak_so_far:
+                    peak_so_far = s[r]
+                if s[r] <= base + 0.45 * (peak_so_far - base):
                     low_run += 1
                     if low_run >= 2:
                         end = r - 1
@@ -255,7 +260,10 @@ def classify(times, values):
             tail = vs[end:]
             tail_level = median(tail[-max(3, len(tail) // 2):]) if tail else base
             recovered = (run_peak - tail_level) >= 0.6 * (run_peak - base)
-            if recovered and counts_ok(ot):
+            # A spike must be a substantial excursion, not a wobble of
+            # the operating levels.
+            strong = run_peak > base * (1.0 + max(0.35, 1.5 * th))
+            if recovered and strong and counts_ok(ot):
                 change = ("spike", oi, ot, base, th)
                 break
             if recovered:
