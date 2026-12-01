@@ -231,23 +231,13 @@ def classify(times, values):
         level = base * (1.0 + 0.35 * th)
         i = j
         while i > 0 and s[i - 1] > level and j - i < 60:
+            # Stop at a flat shelf: three nearly equal smoothed values
+            # just ahead are a pre-onset drift shelf, not the climb.
+            if i >= 3:
+                trio = s[i - 3: i]
+                if max(trio) - min(trio) <= 0.02 * s[i - 1]:
+                    break
             i -= 1
-        # Shelf trim (applied once): a flat shelf of slightly elevated
-        # readings just before the real jump is pre-onset drift, not
-        # the departure.  If a run of >=3 nearly equal smoothed values
-        # starting at i, spanning >=3 days and staying inside the
-        # baseline band, is followed by a clear jump, the departure
-        # starts at the jump.
-        if i + 3 < len(s):
-            r = i
-            hi = s[i]
-            while r + 1 < len(s) and abs(s[r + 1] - s[i]) <= 0.04 * s[i]:
-                r += 1
-                hi = max(hi, s[r])
-            if (r - i + 1 >= 3 and ts[r] - ts[i] >= 3.0
-                    and hi <= base * (1.0 + th)
-                    and r + 1 < len(s) and s[r + 1] >= hi * 1.05):
-                i = r + 1
         onset_time = ts[i] if i == 0 else 0.5 * (ts[i - 1] + ts[i])
         return i, onset_time
 
