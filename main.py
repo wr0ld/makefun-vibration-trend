@@ -58,10 +58,13 @@ def sliding_median(vals, width):
 
 
 def trailing_stats(vals, times, days, min_count, max_count):
-    """For each i: (median, iqr) of the vals before i inside a trailing
-    time window of ``days`` days (at least ``min_count`` readings when
-    available, at most ``max_count``).  A time-based window keeps the
-    baseline from chasing a gradual rise when sampling is dense."""
+    """For each i: (upper quartile, iqr) of the vals before i inside a
+    trailing time window of ``days`` days (at least ``min_count``
+    readings when available, at most ``max_count``).  A time-based
+    window keeps the baseline from chasing a gradual rise when sampling
+    is dense, and the upper quartile is the reference level because
+    recurring operating levels alternate below the top of the normal
+    band -- an upward departure must clear that top."""
     n = len(vals)
     med = [0.0] * n
     iqr = [0.0] * n
@@ -70,7 +73,7 @@ def trailing_stats(vals, times, days, min_count, max_count):
     for i in range(n):
         if window:
             m = len(window)
-            med[i] = window[m // 2] if m % 2 == 1 else 0.5 * (window[m // 2 - 1] + window[m // 2])
+            med[i] = window[(3 * m) // 4]
             iqr[i] = window[(3 * m) // 4] - window[m // 4]
         else:
             med[i] = vals[i]
@@ -229,22 +232,22 @@ def classify(times, values):
         i = j
         while i > 0 and s[i - 1] > level and j - i < 60:
             i -= 1
-        # Shelf trim: a flat shelf of slightly elevated readings just
-        # before the real jump is pre-onset drift, not the departure.
-        # If a run of >=3 nearly equal smoothed values starting at i is
-        # followed by a clear jump, the departure starts at the jump.
-        while i + 3 < len(s):
+        # Shelf trim (applied once): a flat shelf of slightly elevated
+        # readings just before the real jump is pre-onset drift, not
+        # the departure.  If a run of >=3 nearly equal smoothed values
+        # starting at i, spanning >=3 days and staying inside the
+        # baseline band, is followed by a clear jump, the departure
+        # starts at the jump.
+        if i + 3 < len(s):
             r = i
-            lo = hi = s[i]
+            hi = s[i]
             while r + 1 < len(s) and abs(s[r + 1] - s[i]) <= 0.04 * s[i]:
                 r += 1
-                lo = min(lo, s[r])
                 hi = max(hi, s[r])
             if (r - i + 1 >= 3 and ts[r] - ts[i] >= 3.0
+                    and hi <= base * (1.0 + th)
                     and r + 1 < len(s) and s[r + 1] >= hi * 1.05):
                 i = r + 1
-            else:
-                break
         onset_time = ts[i] if i == 0 else 0.5 * (ts[i - 1] + ts[i])
         return i, onset_time
 
